@@ -35,6 +35,8 @@ module Kariyon
       exit 1
     end
 
+    # 毎分の cron から呼ばれる。張ったままでよいリンクには触らない（#306 で毎分になり、
+    # 消してから張る間の欠けが 5 倍の頻度になったため）。張り替えは一時名のリンクを rename して入れ替える。
     def update
       @logger.info(action: 'start')
       unless File.exist?(dot_kariyon)
@@ -42,46 +44,53 @@ module Kariyon
         File.chown(Environment.uid, Environment.gid, dot_kariyon)
         @logger.info(action: 'touch', file: dot_kariyon)
       end
-      clear_aliases
-      if mix_mode?
-        update_aliases
-      else
-        update_root_alias
-      end
+      links = desired_links
+      clear_aliases(except: links.keys)
+      links.each {|link, src| replace_link(src, link)}
+      @skeleton.copy_to(real_root) unless mix_mode?
+      self.session = {recent: @recent}
       notify_switch
       @logger.info(action: 'end')
     end
 
-    def clear_aliases
-      Dir.glob(File.join(dest, '*')).select {|p| File.symlink?(p)}.each do |path|
-        next unless File.readlink(path).match?(Environment.dir)
+    # 張るべきリンク（リンクの置き場 => 指す先）。
+    def desired_links
+      return {root_alias => real_root} unless mix_mode?
+      return Dir.glob(File.join(real_root, '*')).to_h do |path|
+        [File.join(dest, File.basename(path)), path]
+      end
+    end
+
+    # kariyon が張ったリンク（このサイトのフォルダを指すもの）のうち、except に無いものを消す。
+    def clear_aliases(except: [])
+      paths = Dir.glob(File.join(dest, '*')).select {|p| File.symlink?(p)}
+      paths.push(root_alias) if File.symlink?(root_alias)
+      paths.uniq.each do |path|
+        next if except.member?(path)
+        next unless own_link?(path)
         File.unlink(path)
         @logger.info(action: 'delete', link: path)
       end
-      return unless File.exist?(root_alias)
-      File.unlink(root_alias)
-      @logger.info(action: 'delete', link: root_alias)
     end
 
-    def update_aliases
-      Dir.glob(File.join(real_root, '*')).each do |path|
-        dest_alias = File.join(dest, File.basename(path))
-        File.symlink(path, dest_alias)
-        File.lchown(Environment.uid, Environment.gid, dest_alias)
-        @logger.info(action: 'link', source: path, dest: dest_alias)
-      rescue => e
-        @logger.error(error: e)
-      end
+    def own_link?(path)
+      return File.readlink(path).start_with?(File.join(Environment.dir, ''))
     end
 
-    def update_root_alias
-      File.symlink(real_root, root_alias)
-      File.lchown(Environment.uid, Environment.gid, root_alias)
-      @logger.info(action: 'link', source: real_root, dest: root_alias)
-      @skeleton.copy_to(real_root)
-    rescue Errno::EEXIST
-      File.unlink(root_alias)
-      retry
+    def replace_link(src, link)
+      return if File.symlink?(link) && File.readlink(link) == src
+      raise "'#{link}'がリンクではありません。" if File.exist?(link) && !File.symlink?(link)
+      # mix では公開先をほかのアプリと分け合う。kariyon のものではないリンクは上書きしない。
+      raise "'#{link}'はkariyonのリンクではありません。" if File.symlink?(link) && !own_link?(link)
+      temp = File.join(File.dirname(link), ".#{File.basename(link)}.kariyon-#{Process.pid}")
+      File.unlink(temp) if File.symlink?(temp)
+      File.symlink(src, temp)
+      File.lchown(Environment.uid, Environment.gid, temp)
+      File.rename(temp, link)
+      @logger.info(action: 'link', source: src, dest: link)
+    rescue => e
+      @logger.error(error: e, link:)
+      raise unless mix_mode?
     end
 
     def mix_mode?
@@ -137,8 +146,19 @@ module Kariyon
       return File.join(parent, '.kariyon')
     end
 
+    # 予測できる名前で /tmp に置くと、root の cron が他人の張ったリンクを辿って書いてしまう。
+    # だからサイトの作業ツリーの tmp/ に置く（持ち主はサイトのアカウントで、もとから root 同等）。
+    def tmp_dir
+      dir = File.join(Environment.dir, 'tmp')
+      unless File.directory?(dir)
+        Dir.mkdir(dir, 0o755)
+        File.chown(Environment.uid, Environment.gid, dir)
+      end
+      return dir
+    end
+
     def session_path
-      return File.join('/tmp', "#{Package.name}-#{Environment.name}")
+      return File.join(tmp_dir, 'session.json')
     end
 
     def session
@@ -205,7 +225,6 @@ module Kariyon
         end
         dirs = dirs.map {|d| Time.parse(File.basename(d))}
         @recent = dirs.select {|d| d <= Time.now}.max
-        self.session = {recent: @recent}
       end
       return @recent
     end

@@ -32,12 +32,12 @@ htdocs/
 | `false`（既定） | `data/<サイト名>/` を kariyon が作る | `data/<サイト名>/www` を時刻のフォルダへのシンボリックリンクにする。`skel/` の中身（`.htaccess` など）をフォルダへ写す |
 | `true` | 既存の `data/<サイト名>/www/`（ほかのアプリの公開フォルダ） | 時刻のフォルダの中身を 1 つずつ `www/` の中へリンクする（ドットファイルは混ざらない） |
 
-張り替えるときは、kariyon が張ったリンクだけを消してから張り直す。公開先には目印の `.kariyon` が置かれる。
+張り替えるときは、指す先が変わったリンクだけを一時名のリンクから入れ替え（rename）、要らなくなった kariyon のリンクを消す。切り替えの無い回はリンクに触らない。公開先には目印の `.kariyon` が置かれる。
 
 ## 動かすのに要るもの
 
 - **FreeBSD + Apache 2.4**（公開先 `/usr/local/www/apache24/data`・cron の置き場 `/usr/local/etc/cron.d` を前提にしている）
-- **Ruby 3.3 以上**（`.ruby-version` は 3.4.9。CI は 3.3 と 3.4 で回している）と Bundler、git
+- **Ruby 3.3 以上**（`.ruby-version` は 3.4.12。CI は 3.3 と 3.4 で回している）と Bundler、git
 - 通知は sendmail で送る（差出人は `root@<ホスト名>`）。宛先は設定の `mail.to`
 - ログは syslog に出る。切り替えたときは予定の時刻からの遅れ（秒）を残し、60 秒を超えたら error にする
 
