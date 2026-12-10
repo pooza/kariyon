@@ -7,7 +7,7 @@ module Kariyon
     def copy_to(dir)
       files.each do |src|
         dest = File.join(dir, File.basename(src))
-        next if File.exist?(dest)
+        next if File.exist?(dest) || File.symlink?(dest) # リンク切れも「ある」とみなす（張り直すと EEXIST）
         if File.symlink?(src)
           src = File.readlink(src)
           File.symlink(src, dest)
