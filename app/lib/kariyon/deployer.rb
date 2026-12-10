@@ -80,6 +80,8 @@ module Kariyon
     def replace_link(src, link)
       return if File.symlink?(link) && File.readlink(link) == src
       raise "'#{link}'がリンクではありません。" if File.exist?(link) && !File.symlink?(link)
+      # mix では公開先をほかのアプリと分け合う。kariyon のものではないリンクは上書きしない。
+      raise "'#{link}'はkariyonのリンクではありません。" if File.symlink?(link) && !own_link?(link)
       temp = File.join(File.dirname(link), ".#{File.basename(link)}.kariyon-#{Process.pid}")
       File.unlink(temp) if File.symlink?(temp)
       File.symlink(src, temp)
