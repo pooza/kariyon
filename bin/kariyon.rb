@@ -15,14 +15,17 @@ rescue LoadError, StandardError => e
   exit 1
 end
 module Kariyon
-  # 毎分の cron から呼ばれる（#306）。前の回が終わっていなければ、この回は何もしない。
+  # 毎分の cron から呼ばれる（#306）。前の回か rake の作業が終わっていなければ、この回は何もしない。
+  # 飛ばした回は数えて、続いたら syslog に残す（#317）。
   # cron の行は標準エラーも捨てるので、落ちた理由はここで syslog に残す。
   begin
-    lock_path = File.join(Deployer.instance.tmp_dir, 'kariyon.lock')
-    File.open(lock_path, File::RDWR | File::CREAT, 0o644) do |lock|
-      exit unless lock.flock(File::LOCK_EX | File::LOCK_NB)
-      Deployer.instance.update
+    deployer = Deployer.instance
+    done = deployer.lock.synchronize(wait: false) do
+      deployer.lock.clear_skip
+      deployer.update
+      true
     end
+    deployer.lock.record_skip unless done
   rescue => e
     Logger.new.error(error: e)
     exit 1

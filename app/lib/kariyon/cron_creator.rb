@@ -40,7 +40,7 @@ module Kariyon
     end
 
     def root_required?
-      return Environment.platform == 'Debian'
+      return Environment.platform == :debian
     end
 
     def src
@@ -54,9 +54,9 @@ module Kariyon
 
     def destroot
       case Environment.platform
-      when :free_bsd, 'FreeBSD'
+      when :free_bsd
         return '/usr/local/etc/cron.d'
-      when 'Debian'
+      when :debian
         return '/etc/cron.d'
       else
         raise "#{Environment.platform}は未対応です。"

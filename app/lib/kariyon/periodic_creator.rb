@@ -20,9 +20,9 @@ module Kariyon
 
     def destroot
       case Environment.platform
-      when :free_bsd, 'FreeBSD'
+      when :free_bsd
         return '/usr/local/etc/periodic/frequently'
-      when 'Debian'
+      when :debian
         return '/etc/cron.frequently'
       end
     end
