@@ -1,3 +1,5 @@
+require 'timeout'
+
 module Kariyon
   class Deployer
     include Singleton
@@ -129,7 +131,7 @@ module Kariyon
 
     def dest_root
       case Environment.platform
-      when :free_bsd, 'FreeBSD'
+      when :free_bsd
         return '/usr/local/www/apache24/data'
       else
         raise "#{Environment.platform}は未対応です。"
@@ -157,6 +159,12 @@ module Kariyon
       return dir
     end
 
+    # 毎分の切り替えと rake の作業で同じ lock を使う（#318）。
+    def lock
+      @lock ||= Lock.new(tmp_dir)
+      return @lock
+    end
+
     def session_path
       return File.join(tmp_dir, 'session.json')
     end
@@ -177,6 +185,9 @@ module Kariyon
       @logger.error(error: e)
     end
 
+    # 通知の送信を待つ上限（秒）。
+    MAIL_TIMEOUT = 30
+
     # 公開のリンクを張り替えたあとに呼ぶ。遅れには張り替えまでの時間を含め、通知の待ちは含めない。
     def notify_switch
       return unless @switched
@@ -184,7 +195,8 @@ module Kariyon
       mailer = Mailer.new
       mailer.subject = "#{Environment.name} フォルダの切り替え"
       mailer.body = "#{real_root} に切り替えました。"
-      mailer.deliver
+      # sendmail が固まると lock を握ったまま後の切り替えが止まるので、待つのはここまで（#317）。
+      Timeout.timeout(MAIL_TIMEOUT) {mailer.deliver}
     rescue => e
       @logger.error(error: e)
     end
