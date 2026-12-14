@@ -21,8 +21,10 @@ module Kariyon
 
     # lock を取って block を流す。wait: false なら、取れなかったときは流さずに nil を返す。
     # ⚠ 同じプロセスの中で入れ子にしない（開き直した lock は、自分の lock とも衝突する）。
+    # 読み込みだけで開く。lock ファイルは root の cron が作ることが多く（root の 644）、
+    # rake を流すサイトのアカウントは書き込みでは開けない。flock は読み込みだけの fd でも効く。
     def synchronize(wait: true)
-      File.open(path, File::RDWR | File::CREAT, 0o644) do |file|
+      File.open(path, File::RDONLY | File::CREAT, 0o644) do |file|
         mode = File::LOCK_EX
         mode |= File::LOCK_NB unless wait
         return nil unless file.flock(mode)
