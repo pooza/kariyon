@@ -1,5 +1,3 @@
-require 'timeout'
-
 module Kariyon
   class Deployer
     include Singleton
@@ -51,7 +49,7 @@ module Kariyon
       links.each {|link, src| replace_link(src, link)}
       @skeleton.copy_to(real_root) unless mix_mode?
       self.session = {recent: @recent}
-      notify_switch
+      log_delay(@recent) if @switched
       @logger.info(action: 'end')
     end
 
@@ -150,12 +148,14 @@ module Kariyon
 
     # 予測できる名前で /tmp に置くと、root の cron が他人の張ったリンクを辿って書いてしまう。
     # だからサイトの作業ツリーの tmp/ に置く（持ち主はサイトのアカウントで、もとから root 同等）。
+    # ほかのアカウントには開かせない（lock を握って切り替えを止められるため）。
     def tmp_dir
       dir = File.join(Environment.dir, 'tmp')
       unless File.directory?(dir)
-        Dir.mkdir(dir, 0o755)
+        Dir.mkdir(dir, 0o700)
         File.chown(Environment.uid, Environment.gid, dir)
       end
+      File.chmod(0o700, dir) unless (File.stat(dir).mode & 0o777) == 0o700
       return dir
     end
 
@@ -185,20 +185,16 @@ module Kariyon
       @logger.error(error: e)
     end
 
-    # 通知の送信を待つ上限（秒）。
-    MAIL_TIMEOUT = 30
-
-    # 公開のリンクを張り替えたあとに呼ぶ。遅れには張り替えまでの時間を含め、通知の待ちは含めない。
+    # 切り替えの通知。⚠ lock の外で呼ぶ（#317）。sendmail が固まっても、止まるのはこの回のプロセスだけで、
+    # 後の切り替えは止まらない（Timeout では止められない。popen のブロックは子の終わりを待つ）。
     def notify_switch
       return unless @switched
-      log_delay(@recent)
       mailer = Mailer.new
       mailer.subject = "#{Environment.name} フォルダの切り替え"
       mailer.body = "#{real_root} に切り替えました。"
-      # sendmail が固まると lock を握ったまま後の切り替えが止まるので、待つのはここまで（#317）。
-      Timeout.timeout(MAIL_TIMEOUT) {mailer.deliver}
+      mailer.deliver
     rescue => e
-      @logger.error(error: e)
+      @logger.error(action: 'notify', error: e, class: e.class.to_s)
     end
 
     # 予定の時刻（フォルダ名）から、実際に切り替えた時刻までの遅れを残す。

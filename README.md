@@ -40,6 +40,10 @@ htdocs/
 - **Ruby 3.3 以上**（`.ruby-version` は 3.4.12。CI は 3.3 と 3.4 で回している）と Bundler、git
 - 通知は sendmail で送る（差出人は `root@<ホスト名>`）。宛先は設定の `mail.to`
 - ログは syslog に出る。切り替えたときは予定の時刻からの遅れ（秒）を残し、60 秒を超えたら error にする
+- 毎分の回と rake の作業（`kariyon:htdocs:*`）は、同じ lock（`tmp/kariyon.lock`）を取る。毎分の回は、前の回か rake の作業が終わっていなければ何もしない。
+  飛ばした回は `tmp/kariyon.skipped` に数え、5 回続くごとに error、戻ったら info を残す。rake の側は lock が空くまで待つ（待ち始めたら端末に出す）
+- 通知は lock を外してから送る。sendmail が固まっても、後の切り替えは止まらない
+- `tmp/` はサイトのアカウントだけが開ける（700）。ほかのアカウントに lock を握らせないため
 
 ### 設定
 
@@ -84,12 +88,12 @@ MINC の顧客サーバでは、構成管理（pooza/chubo-minc・非公開）�
 
 サイトのアカウントが、公開先の置き場と `/usr/local/etc/cron.d` に書けること。FreeBSD には `/usr/local/etc/cron.d` が既定で無いので、先に作っておく。
 
-> ⚠ **`rake install` は初回だけ流す。**`kariyon:htdocs:init` は clean → create の順で、`mix: false` の clean は
+> ⚠ **`rake install` は初回だけ流す。**`kariyon:htdocs:init` は 1 つの lock の中で clean → create を流し（間に切り替えは入らない）、`mix: false` の clean は
 > **公開先 `data/<サイト名>` を `rm_rf` してから作り直す。**更新のたびに流すと、公開先に置いたものが消える。
 > 版を上げるときは checkout と `bundle install` だけにする（`htdocs/` と `config/local.yaml` は追跡外なので残る）。
 > `rake uninstall` も同じ clean を流す。
 
-切り替えをすぐ確かめたいときは `bundle exec rake kariyon:htdocs:update`（cron が流すものと同じ）。
+切り替えをすぐ確かめたいときは `bundle exec rake kariyon:htdocs:update`（cron が流すものと同じ）。毎分の回と重なると、それが終わるまで待つ。
 
 ## 開発
 
