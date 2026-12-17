@@ -177,9 +177,12 @@ module Kariyon
     # 切り替えたと認めてよい遅れ。これを超えたら error で残す（#306）。
     DELAY_LIMIT = 60
 
+    # root の cron が書いたままだと root の 644 になり、サイトのアカウントで流す rake が書けない（#321）。
+    # root で書いたときは、tmp_dir と同じくサイトのアカウントの持ち物に戻す。
     def session=(values)
       prev = session['recent']
       File.write(session_path, values.to_json)
+      File.chown(Environment.uid, Environment.gid, session_path) if Process.uid.zero?
       @switched = !prev.nil? && !session['recent'].nil? && prev < session['recent']
     rescue => e
       @logger.error(error: e)
