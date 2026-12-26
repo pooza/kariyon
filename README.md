@@ -37,7 +37,7 @@ htdocs/
 ## 動かすのに要るもの
 
 - **FreeBSD + Apache 2.4**（公開先 `/usr/local/www/apache24/data`・cron の置き場 `/usr/local/etc/cron.d` を前提にしている）
-- **Ruby 3.3 以上**（`.ruby-version` は 3.4.12。CI は 3.3 と 3.4 で回している）と Bundler、git
+- **Ruby 3.3 以上**（サーバは OS の Ruby を使う。CI は 3.3 と 3.4 で回している。`.ruby-version` は追跡外なので、rbenv などを使うなら手元に置く）と Bundler、git
 - 通知は sendmail で送る（差出人は `root@<ホスト名>`）。宛先は設定の `mail.to`
 - ログは syslog に出る。切り替えたときは予定の時刻からの遅れ（秒）を残し、60 秒を超えたら error にする
 - 毎分の回と rake の作業（`kariyon:htdocs:*`）は、同じ lock（`tmp/kariyon.lock`）を取る。毎分の回は、前の回か rake の作業が終わっていなければ何もしない。
