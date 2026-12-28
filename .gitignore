@@ -10,3 +10,4 @@ dist
 /tmp/
 *.code-workspace
 .vscode
+.ruby-version
